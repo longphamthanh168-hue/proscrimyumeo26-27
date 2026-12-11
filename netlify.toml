@@ -1,0 +1,45 @@
+[build]
+  publish = "."
+  # Không cần build command đặc biệt vì là static HTML + functions
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Chuyển toàn bộ /api/* sang Netlify Function
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+# Trang admin
+[[redirects]]
+  from = "/admin"
+  to = "/admin.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/"
+  to = "/admin.html"
+  status = 200
+
+# Link đăng ký ẩn: /dang-ky/<mã>
+[[redirects]]
+  from = "/dang-ky/*"
+  to = "/index.html"
+  status = 200
+
+# SPA fallback
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Headers bảo mật cơ bản
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
