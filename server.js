@@ -418,12 +418,19 @@ async function destroySession(token) {
 // ============================================================
 //  Business logic
 // ============================================================
+function slimLogo(logo) {
+  if (!logo || typeof logo !== 'string') return '';
+  // Public boards only need tiny thumbs; huge base64 kills mobile load
+  if (logo.length <= 12000) return logo;
+  return '';
+}
+
 async function pubSettings() {
   const s = await getSettings();
   return {
     id: 'main',
     siteName: s.siteName || 'PRO SCRIM YUMEO',
-    logo: s.logo || '',
+    logo: slimLogo(s.logo) || '',
     warn: s.warn || 7,
     slots: await getSlots(),
     regOpen: s.regOpen !== false,
@@ -442,14 +449,14 @@ async function publicData() {
       .neq('status', 'REJECTED');
     teams = (data || []).map(t => ({
       slot: t.slot, date: t.date, name: t.name,
-      logo: t.logo || '', status: t.status, createdAt: t.created_at
+      logo: slimLogo(t.logo), status: t.status, createdAt: t.created_at
     }));
   } else {
     teams = db.teams
       .filter(t => t.date === d && t.slot && t.status !== 'REJECTED')
       .map(t => ({
         slot: t.slot, date: t.date, name: t.name,
-        logo: t.logo || '', status: t.status, createdAt: t.createdAt
+        logo: slimLogo(t.logo), status: t.status, createdAt: t.createdAt
       }));
   }
   return { ...(await pubSettings()), today: d, teams };
@@ -482,7 +489,7 @@ async function register(b, ip) {
   if (same.length >= S.max * S.boards) return { code: 400, error: 'Khung ' + slot + ' đã đủ đội', field: 'slot' };
 
   const logo = String(b.logo || '');
-  if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 450000)
+  if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 100000)
     return { code: 400, error: 'Logo không hợp lệ hoặc quá lớn', field: 'logo' };
 
   const name = String(b.name || '').trim().replace(/\s+/g, ' ');
@@ -848,7 +855,7 @@ const server = http.createServer(async (req, res) => {
         return err(res, 415, 'Sai định dạng');
 
       // Public
-      if (parts[0] === 'public' && m === 'GET') return json(res, 200, await publicData());
+      if (parts[0] === 'public' && m === 'GET') return json(res, 200, await publicData(), { 'Cache-Control': 'public, max-age=20, stale-while-revalidate=40' });
       if (parts[0] === 'highlights' && m === 'GET' && !parts[1]) {
         const list = await listCol('highlights');
         return json(res, 200, list.map(g => ({ id: g.id, title: g.title || '', url: g.url, createdAt: g.createdAt })));

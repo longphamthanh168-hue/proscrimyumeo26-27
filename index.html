@@ -891,8 +891,8 @@ const addDays=(d,n)=>{const x=new Date((d||today())+'T00:00:00');x.setDate(x.get
 const status=e=>e<today()?'EXPIRED':e<=addDays(today(),WARN)?'EXPIRING':'ACTIVE',SL={ACTIVE:'Đang hoạt động',EXPIRING:'Sắp hết hạn',EXPIRED:'Đã hết hạn'};
 const money=n=>Number(n||0).toLocaleString('vi-VN')+'đ',div=h=>{const d=document.createElement('div');d.innerHTML=h;return d};
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2600)}
-const logoOf=t=>t.logo||'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#23141c"/><text x="50" y="62" font-size="30" font-family="Arial" font-weight="700" text-anchor="middle" fill="#efccde">${esc((t.code||'?').slice(0,3).toUpperCase())}</text></svg>`);
-function shrink(file,mx){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=()=>rej();fr.onload=()=>{const i=new Image();i.onerror=()=>rej();i.onload=()=>{const k=Math.min(1,(mx||256)/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.max(1,i.width*k);c.height=Math.max(1,i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);res(c.toDataURL('image/png'))};i.src=fr.result};fr.readAsDataURL(file)})}
+const logoOf=t=>{const L=t&&t.logo&&String(t.logo).length<60000?t.logo:'';if(L)return L;const lab=esc(String((t&&(t.code||t.name))||'?').replace(/\s+/g,'').slice(0,3).toUpperCase()||'?');return 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#23141c"/><text x="50" y="62" font-size="30" font-family="Arial" font-weight="700" text-anchor="middle" fill="#efccde">'+lab+'</text></svg>')};
+function shrink(file,mx){return new Promise((res,rej)=>{const fr=new FileReader();fr.onerror=()=>rej();fr.onload=()=>{const i=new Image();i.onerror=()=>rej();i.onload=()=>{const max=mx||96,k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(i.width*k));c.height=Math.max(1,Math.round(i.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.72))};i.src=fr.result};fr.readAsDataURL(file)})}
 const ic=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 function modal(title,body){const m=div(`<div class="md"><div class="mh"><b>${esc(title)}</b><button class="x">✕</button></div><div class="mb"></div></div>`);m.className='mo';$('.mb',m).append(body);m.onclick=e=>{if(e.target===m||e.target.classList.contains('x'))m.remove()};document.body.append(m);return()=>m.remove()}
 function inp(x,v){const n=`name="${x.k}"`;
@@ -960,7 +960,7 @@ const pad=n=>String(n).padStart(2,'0'),dmy=d=>pad(d.getDate())+'/'+pad(d.getMont
 /* Giờ Việt Nam (không phụ thuộc múi giờ máy người xem). "Ngày thi đấu" bắt đầu 06:00, khung trước 06:00 là đêm cùng ngày */
 let ST={};const API=!!window.YM_API;
 /* Team công khai hôm nay (máy chủ chỉ trả slot, ngày, tên, logo, trạng thái — không lộ Code Name / ID game) */
-async function pubTeams(){try{if(API){const r=await fetch('/api/public',{cache:'no-store'});if(!r.ok)throw new Error('API '+r.status);const d=await r.json();ST={...ST,slots:d.slots,regOpen:d.regOpen};return d.teams||[]}return(await DB.list('teams')).filter(x=>x.status!=='REJECTED')}catch(e){console.warn('[pubTeams]',e);return[]}}
+async function pubTeams(){try{if(API){const now=Date.now();if(window._pubC&&now-window._pubC.t<15000){ST={...ST,...window._pubC.st};return window._pubC.teams}const r=await fetch('/api/public',{cache:'default'});if(!r.ok)throw new Error('API '+r.status);const d=await r.json();const st={slots:d.slots,regOpen:d.regOpen,siteName:d.siteName,logo:d.logo,join:d.join,music:d.music};ST={...ST,...st};const teams=d.teams||[];window._pubC={t:now,st,teams};return teams}return(await DB.list('teams')).filter(x=>x.status!=='REJECTED')}catch(e){console.warn('[pubTeams]',e);return window._pubC&&window._pubC.teams||[]}}
 const vnNow=()=>new Date(Date.now()+(420+new Date().getTimezoneOffset())*60000);
 const cycD=()=>{const n=vnNow();n.setHours(0,0,0,0);if(vnNow().getHours()<6)n.setDate(n.getDate()-1);return n},cyc=()=>iso(cycD());
 const slOrd=t=>{const[h,m]=String(t).split(':').map(Number);return(h<6?h+24:h)*60+m};
@@ -1094,7 +1094,7 @@ async function regPage(key){let logo='',slot='';
   r.querySelector('.mid').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'')};r.querySelector('.mx').onclick=()=>{r.remove();renum()};ml.append(r);renum();if(focus)r.querySelector('.mnm').focus()};
  for(let i=0;i<MIN_P;i++)add();$('#madd').onclick=()=>add(1);
  const cc=()=>$('#rc').value.trim().replace(/\s+/g,''),er=(i,m)=>{$('#e'+i).textContent=m||'';const el=[$('#dz'),$('#rn'),$('#rc'),null,$('#rz'),$('#ri')][i-1];el&&el.classList.toggle('bad',!!m)};
- $('#rl').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!f.type.startsWith('image/')){er(1,'File phải là hình ảnh');return}try{logo=await shrink(f,256);$('#pi').src=logo;$('#fn').textContent=f.name;er(1)}catch(_){er(1,'Không đọc được ảnh này')}};
+ $('#rl').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!f.type.startsWith('image/')){er(1,'File phải là hình ảnh');return}try{logo=await shrink(f,96);$('#pi').src=logo;$('#fn').textContent=f.name;er(1)}catch(_){er(1,'Không đọc được ảnh này')}};
  $('#rs').onclick=async()=>{const n=$('#rn').value.trim().replace(/\s+/g,' '),c=cc();let bad=0;await drawSlots();
   if(!slot){$('#e0').textContent='Vui lòng chọn khung giờ còn slot';bad=1}
   if(!logo){er(1,'Vui lòng tải logo Team');bad=1}else er(1);
@@ -1121,7 +1121,7 @@ async function regPage(key){let logo='',slot='';
 const JSTEP0=[['Vào box Zalo','Bấm "Vào box Zalo ngay" bên dưới để tham gia nhóm và nhận thông báo khung giờ.'],['Nhận link đăng ký','BTC gửi link riêng trong box. Website không có nút đăng ký công khai, hãy mở đúng link được gửi.'],['Chọn khung giờ','Chọn khung còn slot. Khung đã qua giờ hoặc đủ đội sẽ tự khóa. Giờ tính theo giờ Việt Nam.'],['Điền thông tin đội','Tải logo, nhập tên Team, Code Name, tên Zalo + ID đội trưởng và 4–6 tuyển thủ gồm tên in-game + ID game.'],['Gửi và chờ duyệt','Team lên bảng ngay ở trạng thái "Chờ duyệt", BTC kiểm tra rồi chuyển sang "Đã duyệt".'],['Vào phòng đúng giờ','Theo dõi box để nhận thông tin phòng, vào đúng giờ và thi đấu fair play.']];
 const LV={youtube:['YouTube',IC.yt,'#ef4444'],tiktok:['TikTok',IC.tiktok,'#22d3ee'],facebook:['Facebook',IC.fb,'#3b82f6']};
 const BXC=['#f9a8d4','#4ade80','#60a5fa','#f472b6'],SICO=['zalo','link','users','list','clock','bolt'];
-async function galleryList(){try{if(API){const r=await fetch('/api/gallery',{cache:'no-store'});return r.ok?await r.json():[]}return await DB.list('gallery')}catch(e){return[]}}
+async function galleryList(){try{if(API){const r=await fetch('/api/gallery',{cache:'default'});return r.ok?await r.json():[]}return await DB.list('gallery')}catch(e){return[]}}
 const kick=t=>`<span class="vk"><i></i>${esc(t)}<i></i></span>`;
 async function joinPage(){const J=ST.join||{},boxes=(J.boxes||[]).filter(b=>b&&b.name),lives=(J.lives||[]).filter(l=>l&&l.link),contacts=(J.contacts||[]).filter(c=>c&&(c.phone||c.zalo)),steps=(J.steps&&J.steps.length?J.steps:JSTEP0),G=await galleryList(),SL=getSlots();
  document.title='Đăng ký & Tham gia • '+NM;const gi=i=>G.length?G[i%G.length].img:'';
@@ -1187,7 +1187,10 @@ function pageIn(){A.classList.remove('pgin');void A.offsetWidth;A.classList.add(
 function loader(){document.querySelectorAll('#ld').forEach(x=>x.remove());const l=div(`<div id="ld"><i class="ldl"></i><img src="${LG}" alt=""><div class="ldb"><i></i></div><small>${esc(NM.toUpperCase())}</small></div>`).firstChild;document.body.append(l);setTimeout(()=>l.classList.add('x'),500);setTimeout(()=>l.remove(),900)}
 async function route(){zipWarn();const pk=location.pathname.match(/^\/dang-ky\/([\w-]+)/);if(pk&&location.hash.length>1){location.replace('/'+location.hash);return}
  if(!window._slot){try{window._slot=sessionStorage.getItem('ym_slot')||undefined;sessionStorage.removeItem('ym_slot')}catch(e){}}
- const h=location.hash||'#/';if(h==='#/admin')return openAdmin();ST=(await DB.get('settings','main'))||{};try{const HL=await hlList();window._hl=hlPick(HL);window._hlAll=hlSorted(HL)}catch(e){window._hl=null;window._hlAll=[]}
+ const h=location.hash||'#/';if(h==='#/admin')return openAdmin();
+ if(!ST||!ST.slots){try{ST=(await DB.get('settings','main'))||ST||{}}catch(e){ST=ST||{}}}
+ /* highlights không chặn paint trang chủ */
+ if(!window._hlAll){hlList().then(HL=>{window._hl=hlPick(HL);window._hlAll=hlSorted(HL)}).catch(()=>{window._hl=null;window._hlAll=[]})}
  (window._iv||[]).forEach(clearInterval);window._iv=[];A.onclick=null;document.body.className='pub';const keep=h==='#/lich';if(!keep)scrollTo(0,0);
  if(LOW_END){try{document.body.classList.add('lowend')}catch(e){}}const _idle=window.requestIdleCallback||(cb=>setTimeout(cb,200));_idle(()=>{try{sky();fcubes()}catch(e){}});const dk=pk||h.match(/^#\/dk\/([\w-]+)/);if(dk){await regPage(dk[1])}else{if(h==='#/cong-dong'||h==='#/top-team'||h==='#/khoanh-khac'||h==='#/quy-dinh'||h==='#/noi-bat'||h==='#/hoi-dap')await communityPage();else if(h==='#/huong-dan')guidePage();else if(h==='#/tham-gia')await joinPage();else await home(h==='#/lich'?'lich':'')}if(!(window._noLd&&h==='#/lich'))loader();window._noLd=0;
  pageIn();
@@ -1226,7 +1229,7 @@ function hlSorted(L){return(L||[]).filter(x=>x&&x.url&&hlEmbed(x.url)).sort((a,b
 function hlPick(L){L=hlSorted(L);if(!L.length)return null;return L[Math.floor(new Date(cyc()+'T00:00:00Z')/864e5)%L.length]}
 
 /* ===== YUMEO PASTEL: khối lập phương, highlight, thẻ hết khung giờ ===== */
-async function hlList(){try{if(API){const r=await fetch('/api/highlights',{cache:'no-store'});return r.ok?await r.json():[]}return await DB.list('highlights')}catch(e){return[]}}
+async async function hlList(){try{if(API){if(window._hlC&&Date.now()-window._hlC.t<60000)return window._hlC.v;const r=await fetch('/api/highlights',{cache:'default'});const v=r.ok?await r.json():[];window._hlC={t:Date.now(),v};return v}return await DB.list('highlights')}catch(e){return[]}}
 function cubeHTML(s){return`<div class="cbw"><div class="cb" style="--s:${s}px">${`<i><img src="${LG}" alt=""></i>`.repeat(6)}</div></div>`}
 function fcubes(){if($('.fcs')||LOW_END)return;const d=document.createElement('div');d.className='fcs';d.setAttribute('aria-hidden','true');d.innerHTML=[[5,14,46,0],[86,20,34,2],[9,72,30,4],[90,76,52,1],[48,88,26,3]].map(([x,y,s,dl])=>`<div class="fc" style="left:${x}%;top:${y}%;--s:${s}px;animation-delay:-${dl*2}s"><div class="cb">${'<i></i>'.repeat(6)}</div></div>`).join('');document.body.prepend(d)}
 function SDONE(){return'<div class="nx done sdn"><small>Hôm nay</small><b>Đã hết khung giờ</b><p>Hẹn gặp lại các Team ở khung đầu tiên ngày mai.</p></div>'}
@@ -1300,6 +1303,8 @@ function hlpInit(root){const L=(window._hlAll||[]).slice();if(!L.length)return;c
 
 window.addEventListener('hashchange',route);
 (async()=>{
+ /* Hiện khung ngay để tránh màn trắng khi chờ API */
+ try{if(A&&!A.innerHTML)A.innerHTML='<div style="min-height:60vh;display:grid;place-items:center;opacity:.7;font:600 14px system-ui;color:#9a7a92">Đang tải…</div>'}catch(e){}
  try{await DB.init()}catch(e){console.warn('[DB.init]',e)}
  let st={};
  try{st=await DB.get('settings','main')||{}}catch(e){
@@ -1312,7 +1317,7 @@ window.addEventListener('hashchange',route);
    setTimeout(()=>t.remove(),12000);
   }catch(x){}
  }
- LG=(st&&st.logo)||LOGO;NM=(st&&st.siteName)||NAME;
+ ST={...ST,...(st||{})};LG=(st&&st.logo&&String(st.logo).length<40000)?st.logo:LOGO;NM=(st&&st.siteName)||NAME;
  try{const l=document.createElement('link');l.rel='icon';l.href=LG;document.head.append(l)}catch(e){}
  document.title=NM+' • '+CFG.tag.toUpperCase();
  try{await route()}catch(e){console.error('[route]',e);try{document.getElementById('app').innerHTML='<div style="padding:40px;text-align:center;font:600 15px system-ui;color:#503d46"><h2>Không tải được trang</h2><p style="opacity:.8">'+String(e.message||e)+'</p><button onclick="location.reload()" style="margin-top:12px;padding:10px 18px;border:0;border-radius:10px;background:#f472b6;color:#fff;font-weight:700;cursor:pointer">Tải lại</button></div>'}catch(x){}}
