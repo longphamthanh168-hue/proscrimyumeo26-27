@@ -329,7 +329,7 @@ const SLOT0=['10:00','13:00','15:00','18:00','20:00','22:00','23:50','01:40','03
 const vnNow=()=>new Date(Date.now()+(420+new Date().getTimezoneOffset())*60000);
 const cyc=()=>{const n=vnNow();if(n.getHours()<6)n.setDate(n.getDate()-1);return iso(n)};
 const slOrd=t=>{const[h,m]=String(t).split(':').map(Number);return(h<6?h+24:h)*60+m};
-async function getSlots(){const st=(await DB.get('settings','main'))||{};return(Array.isArray(st.slots)?st.slots:SLOT0.map(t=>({t}))).map(x=>({t:x.t,max:15,boards:Math.min(10,Math.max(4,parseInt(x.boards)||4))})).sort((a,b)=>slOrd(a.t)-slOrd(b.t))}
+async function getSlots(){const st=(await DB.get('settings','main'))||{};return(Array.isArray(st.slots)?st.slots:SLOT0.map(t=>({t}))).map(x=>({t:x.t,max:15,boards:Math.min(10,Math.max(1,parseInt(x.boards)||4))})).sort((a,b)=>slOrd(a.t)-slOrd(b.t))}
 const newKey=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(36).padStart(2,'0')).join('').slice(0,10);
 function regLink(k){if(window.YM_API)return location.origin+'/dang-ky/'+k;let u;try{u=window.parent!==window?window.parent.location.href:location.href}catch(e){u=location.href}u=u.split('#')[0].split('?')[0].replace(/admin\.html$/i,'index.html').replace(/\/admin\/?$/i,'/');return u+'#/dk/'+k}
 async function slots(_,M){let st=(await DB.get('settings','main'))||{};if(!st.regKey){await DB.update('settings','main',{regKey:newKey()});st=await DB.get('settings','main')}
@@ -343,9 +343,9 @@ async function slots(_,M){let st=(await DB.get('settings','main'))||{};if(!st.re
  ${table([['Khung giờ',x=>`<span class="tag">${esc(x.t)}</span>`],['Đội mỗi bảng',x=>x.max],['Số bảng',x=>x.boards],['Sức chứa',x=>`<b>${x.max*x.boards}</b> đội`],['Hôm nay đã đăng ký',x=>`${cnt(x.t)} đội`],['Thao tác',x=>`<button class="sm" data-a="edit" data-id="${esc(x.t)}">Sửa</button><button class="sm d" data-a="del" data-id="${esc(x.t)}">Xoá</button>`]],SL)}
  <p class="mut" style="font-size:12.5px">Khung trước 06:00 (VD 01:40, 03:30) tính là đêm của ngày hôm đó. Khung đã qua giờ (giờ Việt Nam) tự khoá đăng ký. Xoá khung không xoá Team đã đăng ký, Team vẫn nằm trong Quản lý Team.</p>`;
  const save=async L=>{await DB.update('settings','main',{slots:L.sort((a,b)=>slOrd(a.t)-slOrd(b.t))});slots(0,M)};
- const F=[{k:'t',l:'Giờ thi đấu',t:'time',req:1},{k:'boards',l:'Số bảng (4–10, mỗi bảng 15 team)',t:'number',req:1}];
+ const F=[{k:'t',l:'Giờ thi đấu',t:'time',req:1},{k:'boards',l:'Số bảng (1–10, mỗi bảng 15 team)',t:'number',req:1}];
  const ed=t=>{const d=t?SL.find(x=>x.t===t):{boards:4};const c=modal(t?'Sửa khung giờ '+t:'Thêm khung giờ',form(F,d,async o=>{const tt=String(o.t).slice(0,5),mx=15,bd=parseInt(o.boards);
-  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(tt))return toast('Giờ không hợp lệ');if(!(mx>=1&&mx<=60))return toast('Số đội mỗi bảng từ 1 đến 60');if(!(bd>=4&&bd<=10))return toast('Số bảng từ 4 đến 10');
+  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(tt))return toast('Giờ không hợp lệ');if(!(mx>=1&&mx<=60))return toast('Số đội mỗi bảng từ 1 đến 60');if(!(bd>=1&&bd<=10))return toast('Số bảng từ 1 đến 10');
   if(SL.some(x=>x.t===tt&&x.t!==t))return toast('Khung '+tt+' đã có');const L=SL.filter(x=>x.t!==t);L.push({t:tt,max:mx,boards:bd});log((t?'Sửa':'Thêm')+' khung giờ '+tt);c();save(L)},t?'Lưu':'Thêm'))};
  bind(M,{add:()=>ed(),edit:ed,
   del:t=>{const n=cnt(t);if(!confirm('Xoá khung '+t+'?'+(n?`\nHôm nay đã có ${n} đội đăng ký khung này (Team không bị xoá).`:'')))return;log('Xoá khung giờ '+t);save(SL.filter(x=>x.t!==t))},

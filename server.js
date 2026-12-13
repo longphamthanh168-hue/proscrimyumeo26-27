@@ -333,7 +333,7 @@ async function getSlots() {
   const slots = Array.isArray(s.slots) && s.slots.length
     ? s.slots
     : SLOT0.map(t => ({ t }));
-  return slots.map(x => ({ t: x.t, max: 15, boards: Math.min(10,Math.max(4,parseInt(x.boards)||4)) })).sort((a, b) => slOrd(a.t) - slOrd(b.t));
+  return slots.map(x => ({ t: x.t, max: 15, boards: Math.min(10,Math.max(1,parseInt(x.boards)||4)) })).sort((a, b) => slOrd(a.t) - slOrd(b.t));
 }
 
 async function slotTeams(t, date) {
