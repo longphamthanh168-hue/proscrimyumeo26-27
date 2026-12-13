@@ -1229,7 +1229,7 @@ function hlSorted(L){return(L||[]).filter(x=>x&&x.url&&hlEmbed(x.url)).sort((a,b
 function hlPick(L){L=hlSorted(L);if(!L.length)return null;return L[Math.floor(new Date(cyc()+'T00:00:00Z')/864e5)%L.length]}
 
 /* ===== YUMEO PASTEL: khối lập phương, highlight, thẻ hết khung giờ ===== */
-async async function hlList(){try{if(API){if(window._hlC&&Date.now()-window._hlC.t<60000)return window._hlC.v;const r=await fetch('/api/highlights',{cache:'default'});const v=r.ok?await r.json():[];window._hlC={t:Date.now(),v};return v}return await DB.list('highlights')}catch(e){return[]}}
+async function hlList(){try{if(API){if(window._hlC&&Date.now()-window._hlC.t<60000)return window._hlC.v;const r=await fetch('/api/highlights',{cache:'default'});const v=r.ok?await r.json():[];window._hlC={t:Date.now(),v};return v}return await DB.list('highlights')}catch(e){return[]}}
 function cubeHTML(s){return`<div class="cbw"><div class="cb" style="--s:${s}px">${`<i><img src="${LG}" alt=""></i>`.repeat(6)}</div></div>`}
 function fcubes(){if($('.fcs')||LOW_END)return;const d=document.createElement('div');d.className='fcs';d.setAttribute('aria-hidden','true');d.innerHTML=[[5,14,46,0],[86,20,34,2],[9,72,30,4],[90,76,52,1],[48,88,26,3]].map(([x,y,s,dl])=>`<div class="fc" style="left:${x}%;top:${y}%;--s:${s}px;animation-delay:-${dl*2}s"><div class="cb">${'<i></i>'.repeat(6)}</div></div>`).join('');document.body.prepend(d)}
 function SDONE(){return'<div class="nx done sdn"><small>Hôm nay</small><b>Đã hết khung giờ</b><p>Hẹn gặp lại các Team ở khung đầu tiên ngày mai.</p></div>'}
