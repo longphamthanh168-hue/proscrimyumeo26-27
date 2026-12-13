@@ -448,20 +448,57 @@ async function join(_,M){const st=(await DB.get('settings','main'))||{},J={intro
  $('#jgu').onchange=async e=>{const F=[...e.target.files].slice(0,12);if(!F.length)return;toast('Đang tải '+F.length+' ảnh...');let n=0;for(const f of F){try{const img=await jpg(f,1400);await DB.create('gallery',{img,cap:''});n++}catch(err){toast('Lỗi ảnh '+f.name+': '+err.message)}}log('Thêm '+n+' ảnh khoảnh khắc');toast('Đã tải '+n+' ảnh');join(0,M)}}
 
 /* ===== 3. QUẢN LÝ BOT (hợp đồng) ===== */
+
+async function notifyRentalClient(idOrRental, kind){
+  const payload = typeof idOrRental === 'string' ? { id: idOrRental, kind } : { rental: idOrRental, kind };
+  try{
+    if(window.YM_API && DB.api){
+      const n = await DB.api('POST','notify/rental', payload);
+      const em = n.email || {}, bx = n.box || {};
+      const parts = [];
+      if(em.ok) parts.push('Email ✓');
+      else if(em.error) parts.push('Email: '+em.error);
+      if(bx.ok) parts.push('Box ✓');
+      else if(bx.skipped) parts.push('Box: chưa cấu hình webhook');
+      else if(bx.error) parts.push('Box: '+bx.error);
+      toast(parts.join(' · ') || 'Đã gửi thông báo');
+      return n;
+    }
+    // Local / không có API: mở Gmail soạn sẵn
+    const r = payload.rental || (await DB.get('rentals', payload.id)) || {};
+    if(!r.gmail){ toast('Chưa có Gmail khách'); return; }
+    const sub = encodeURIComponent('[YUMEO] Thông báo thuê BOT · '+(r.customer||''));
+    const body = encodeURIComponent('Xin chào '+(r.customer||'')+',\n\nGói thuê BOT ('+(r.type||'')+') kết thúc: '+(r.end||'')+'.\n'+(r.link?('Box: '+r.link+'\n'):'')+'\n— PRO SCRIM YUMEO');
+    window.open('https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(r.gmail)+'&su='+sub+'&body='+body,'_blank');
+    toast('Đã mở Gmail để gửi (chế độ local)');
+  }catch(e){ toast('Lỗi gửi TB: '+(e.message||e)); }
+}
+async function runRentalReminders(){
+  try{
+    if(!(window.YM_API && DB.api)) return;
+    const out = await DB.api('POST','notify/rental-reminders',{});
+    if(out && out.count) toast('Đã nhắc '+out.count+' hợp đồng sắp hết hạn (email/box)');
+  }catch(e){ console.warn('[rental-reminders]', e); }
+}
+
 async function bot(_,M){const R=await DB.list('rentals'),P=await DB.list('packages'),pn=id=>(P.find(p=>p.id===id)||{}).name||'-',s=x=>R.filter(r=>status(r.end)===x).length;
  const c=[['BOT đang thuê',s('ACTIVE')+s('EXPIRING'),'bot','#d889b1'],['Loại TD',R.filter(r=>r.type==='TD').length,'packages','#efccde'],['Loại CP',R.filter(r=>r.type==='CP').length,'packages','#f472b6'],['Sắp hết hạn',s('EXPIRING'),'warn','#fbbf24'],['Đã hết hạn',s('EXPIRED'),'x','#fb7185']];
  M.innerHTML=`<div class="cards">${c.map(x=>`<div class="card st" style="--ac:${x[3]}"><div class="ico">${NI[x[2]]}</div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div><div class="bar"><input id="q" placeholder="Tìm khách, Gmail, link Box, Thread ID..."><select id="s"><option value="">Mọi trạng thái</option>${Object.keys(SL).map(k=>`<option value="${k}">${SL[k]}</option>`).join('')}</select><select id="ty"><option value="">TD + CP</option><option>TD</option><option>CP</option></select><span class="sp"></span><button class="btn" data-a="add">+ Thêm hợp đồng</button></div><div id="t"></div>`;
  const draw=()=>{const q=$('#q').value.toLowerCase();const L=R.filter(r=>[r.customer,r.gmail,r.link,r.threadId].join(' ').toLowerCase().includes(q)&&(!$('#s').value||status(r.end)===$('#s').value)&&(!$('#ty').value||r.type===$('#ty').value));
-  $('#t').innerHTML=table([['#',(r,i)=>i+1],['Khách hàng',r=>`<b>${esc(r.customer)}</b>`],['Gmail',r=>esc(r.gmail)+' '+cp(r.gmail)],['Link Box',r=>r.link?`<a target="_blank" rel="noopener" href="${esc(r.link)}">Mở Box ↗</a>`:'-'],['Thread ID',r=>esc(r.threadId||'-')],['Gói',r=>esc(pn(r.packageId))],['Loại',r=>`<span class="tag">${r.type}</span>`],['Bắt đầu',r=>fmt(r.start)],['Kết thúc',r=>fmt(r.end)],['Giá',r=>money(r.price)],['Trạng thái',r=>`<span class="b ${status(r.end)}">${SL[status(r.end)]}</span>`],['Thao tác',r=>`<button class="sm ok" data-a="renew" data-id="${r.id}">Gia hạn</button><button class="sm" data-a="edit" data-id="${r.id}">Sửa</button><button class="sm d" data-a="del" data-id="${r.id}">Xóa</button>`]],L)};
+  $('#t').innerHTML=table([['#',(r,i)=>i+1],['Khách hàng',r=>`<b>${esc(r.customer)}</b>`],['Gmail',r=>esc(r.gmail)+' '+cp(r.gmail)],['Link Box',r=>r.link?`<a target="_blank" rel="noopener" href="${esc(r.link)}">Mở Box ↗</a>`:'-'],['Thread ID',r=>esc(r.threadId||'-')],['Gói',r=>esc(pn(r.packageId))],['Loại',r=>`<span class="tag">${r.type}</span>`],['Bắt đầu',r=>fmt(r.start)],['Kết thúc',r=>fmt(r.end)],['Giá',r=>money(r.price)],['Trạng thái',r=>`<span class="b ${status(r.end)}">${SL[status(r.end)]}</span>`],['Thao tác',r=>`<button class="sm ok" data-a="renew" data-id="${r.id}">Gia hạn</button><button class="sm" data-a="notify" data-id="${r.id}">Gửi TB</button><button class="sm" data-a="edit" data-id="${r.id}">Sửa</button><button class="sm d" data-a="del" data-id="${r.id}">Xóa</button>`]],L)};
  draw();['q','s','ty'].forEach(i=>$('#'+i).oninput=draw);
  const edit=id=>{const d=id?R.find(x=>x.id===id):{start:today(),type:'TD'};
   const F=[{k:'customer',l:'Tên khách hàng',req:1},{k:'gmail',l:'Gmail người thuê',t:'email',req:1},{k:'link',l:'Link Box',t:'url',w:1},{k:'threadId',l:'Thread ID'},{k:'packageId',l:'Gói thuê',t:'select',o:[['','— chọn gói —'],...P.filter(p=>p.active||p.id===d.packageId).map(p=>[p.id,p.name+' ('+p.type+')'])]},{k:'type',l:'Loại thuê',t:'select',o:[['TD','TD'],['CP','CP']]},{k:'price',l:'Giá thuê (đ)',t:'number'},{k:'start',l:'Ngày bắt đầu',t:'date',req:1},{k:'end',l:'Ngày kết thúc',t:'date',req:1},{k:'note',l:'Ghi chú',t:'textarea',w:1}];
-  const f=form(F,d,async o=>{if(o.end<o.start)return toast('Ngày kết thúc phải sau ngày bắt đầu');id?await DB.update('rentals',id,o):await DB.create('rentals',o);log((id?'Sửa':'Thêm')+' hợp đồng '+o.customer);c();bot(0,M)}),c=modal(id?'Chỉnh sửa hợp đồng':'Thêm hợp đồng thuê BOT',f);
+  const f=form(F,d,async o=>{if(o.end<o.start)return toast('Ngày kết thúc phải sau ngày bắt đầu');let row;if(id){await DB.update('rentals',id,o);row={...d,...o,id}}else{row=await DB.create('rentals',o)}log((id?'Sửa':'Thêm')+' hợp đồng '+o.customer);c();if(!id){try{await notifyRentalClient(row,'created')}catch(e){}}bot(0,M)}),c=modal(id?'Chỉnh sửa hợp đồng':'Thêm hợp đồng thuê BOT',f);
   const calc=()=>{const p=P.find(x=>x.id===f.elements.packageId.value);if(p&&f.elements.start.value)f.elements.end.value=addDays(f.elements.start.value,p.days)};
   f.elements.packageId.onchange=()=>{const p=P.find(x=>x.id===f.elements.packageId.value);if(p){f.elements.type.value=p.type;f.elements.price.value=p.price;calc()}};f.elements.start.onchange=calc};
  bind(M,{add:()=>edit(),edit,del:async id=>{if(!confirm('Xóa hợp đồng này?'))return;await DB.remove('rentals',id);log('Xóa hợp đồng');bot(0,M)},
   renew:id=>{const r=R.find(x=>x.id===id),c=modal('Gia hạn: '+r.customer,form([{k:'pk',l:'Gói (tùy chọn)',t:'select',o:[['','— nhập số ngày —'],...P.filter(p=>p.active).map(p=>[p.id,p.name+' ('+p.days+' ngày)'])]},{k:'days',l:'Số ngày gia hạn',t:'number'}],{days:30},async o=>{const pk=P.find(p=>p.id===o.pk),days=pk?pk.days:o.days;if(!days)return toast('Nhập số ngày gia hạn');
-   const b=r.end<today()?today():r.end;await DB.update('rentals',id,{end:addDays(b,days),...(pk?{packageId:pk.id,type:pk.type}:{})});log('Gia hạn '+r.customer+' +'+days+' ngày');c();bot(0,M)},'Gia hạn'))}})}
+   const b=r.end<today()?today():r.end;const patch={end:addDays(b,days),...(pk?{packageId:pk.id,type:pk.type}:{})};await DB.update('rentals',id,patch);log('Gia hạn '+r.customer+' +'+days+' ngày');c();try{await notifyRentalClient({...r,...patch,id},'renewed')}catch(e){}bot(0,M)},'Gia hạn'))},
+  notify:id=>notifyRentalClient(id,'created')});
+  try{runRentalReminders()}catch(e){}
+}
+
 
 /* ===== 4. QUẢN LÝ GÓI THUÊ ===== */
 async function packages(_,M){const P=await DB.list('packages');M.innerHTML='<div class="bar"><span class="sp"></span><button class="btn" data-a="add">+ Thêm gói</button></div>'+table([['Tên gói',p=>`<b>${esc(p.name)}</b>`],['Loại',p=>`<span class="tag">${p.type}</span>`],['Thời hạn',p=>p.days+' ngày'],['Giá tiền',p=>money(p.price)],['Trạng thái',p=>`<button class="sm" data-a="tog" data-id="${p.id}"><span class="b ${p.active?'ACTIVE':'EXPIRED'}">${p.active?'Đang bật':'Đã tắt'}</span></button>`],['Thao tác',p=>`<button class="sm" data-a="edit" data-id="${p.id}">Sửa</button><button class="sm d" data-a="del" data-id="${p.id}">Xóa</button>`]],P);
@@ -489,7 +526,7 @@ async function settings(_,M){const st=(await DB.get('settings','main'))||{},sa=S
   C.innerHTML=`<div class="hint${st.botUrl?' ok':''}">${st.botUrl?'Đã nhập địa chỉ BOT. Trạng thái kết nối chỉ được xác nhận sau khi bấm "Kiểm tra kết nối" hoặc đồng bộ thành công.':'Chưa cấu hình BOT. Team vẫn được lưu và duyệt bình thường, nhưng chưa thể gửi sang BOT. Xem BOT_INTEGRATION.md để biết thông tin cần bổ sung.'}</div>
   <div class="two"><div class="card" id="c"><h4>Kết nối BOT</h4></div>${sec('Tình trạng đồng bộ',`<div class="row"><span>Team đã duyệt</span><b>${ap.length}</b></div><div class="row"><span>Đã đồng bộ sang BOT</span><b style="color:var(--ok)">${ok}</b></div><div class="row"><span>Chưa / lỗi đồng bộ</span><b style="color:var(--wa)">${ap.length-ok}</b></div><div class="row"><span>Hàng đợi gỡ Team trên BOT</span><b>${Q.length}</b></div><div style="margin-top:14px"><button class="btn" data-a="retry">Đồng bộ lại tất cả mục lỗi</button></div>`)}</div>
   ${Q.length?sec('Hàng đợi gỡ Team (xóa trên web nhưng BOT chưa nhận)',table([['Code',q=>`<span class="tag">${esc(q.code)}</span>`],['Tên',q=>esc(q.name)],['Lỗi gần nhất',q=>`<span class="mut">${esc(q.err)}</span>`]],Q)):''}`;
-  $('#c').append(form([{k:'botUrl',l:'Địa chỉ API BOT (VD: https://bot.example.com/api)',w:1,ph:'https://...'},{k:'botToken',l:'API Key bảo mật',t:'password',w:1}],st,async o=>{o.botUrl=o.botUrl.replace(/\/+$/,'');if(o.botUrl&&!/^https?:\/\//.test(o.botUrl))return toast('Địa chỉ phải bắt đầu bằng http:// hoặc https://');await DB.update('settings','main',o);log('Cập nhật kết nối BOT');toast('Đã lưu');settings(0,M)}));
+  $('#c').append(form([{k:'botUrl',l:'Địa chỉ API BOT (VD: https://bot.example.com/api)',w:1,ph:'https://...'},{k:'botToken',l:'API Key bảo mật',t:'password',w:1},{k:'notifyHook',l:'Webhook thông báo box (thuê BOT / sắp hết hạn) — để trống = dùng botUrl/notify',w:1,ph:'https://.../notify'}],st,async o=>{o.botUrl=o.botUrl.replace(/\/+$/,'');if(o.botUrl&&!/^https?:\/\//.test(o.botUrl))return toast('Địa chỉ phải bắt đầu bằng http:// hoặc https://');await DB.update('settings','main',o);log('Cập nhật kết nối BOT');toast('Đã lưu');settings(0,M)}));
   const tb=document.createElement('button');tb.className='btn gh big';tb.style.marginTop='10px';tb.textContent='Kiểm tra kết nối';tb.type='button';tb.onclick=async()=>{try{await SY.req('ping',{},'ping:'+Date.now());toast('Kết nối BOT thành công')}catch(e){toast('Kết nối thất bại: '+e.message)}};$('#c').append(tb);
   bind(M,{retry:async()=>{const r=await SY.retryAll();log('Đồng bộ lại: '+r.ok+' ok, '+r.bad+' lỗi');toast(`Thành công ${r.ok} · Thất bại ${r.bad}`);settings(0,M)}})}
  if(STAB==='data'){const D=await DB.dump(),L={teams:'Team',rentals:'Hợp đồng BOT',packages:'Gói thuê',admins:'Tài khoản Admin',logs:'Nhật ký',syncq:'Hàng đợi BOT'};

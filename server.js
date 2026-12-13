@@ -415,6 +415,217 @@ async function destroySession(token) {
   }
 }
 
+
+// ============================================================
+//  Email + thông báo thuê BOT (Gmail / webhook box)
+// ============================================================
+function mailConfigured() {
+  return !!(
+    process.env.RESEND_API_KEY ||
+    process.env.BREVO_API_KEY ||
+    (process.env.SMTP_USER && process.env.SMTP_PASS)
+  );
+}
+
+async function sendMail({ to, subject, html, text }) {
+  if (!to || !subject) return { ok: false, error: 'Thiếu email hoặc tiêu đề' };
+  const from = process.env.EMAIL_FROM || process.env.SMTP_USER || 'noreply@proscrimyumeo.local';
+
+  // 1) Resend
+  if (process.env.RESEND_API_KEY) {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + process.env.RESEND_API_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ from, to: [to], subject, html, text })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, error: d.message || ('Resend HTTP ' + r.status) };
+    return { ok: true, id: d.id, provider: 'resend' };
+  }
+
+  // 2) Brevo (Sendinblue)
+  if (process.env.BREVO_API_KEY) {
+    const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': process.env.BREVO_API_KEY,
+        'Content-Type': 'application/json',
+        accept: 'application/json'
+      },
+      body: JSON.stringify({
+        sender: { email: from.includes('<') ? from.replace(/.*<([^>]+)>.*/, '$1') : from, name: 'PRO SCRIM YUMEO' },
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        textContent: text
+      })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, error: d.message || JSON.stringify(d) || ('Brevo HTTP ' + r.status) };
+    return { ok: true, id: d.messageId, provider: 'brevo' };
+  }
+
+  // 3) Gmail SMTP qua nodemailer (optional dependency)
+  if (process.env.SMTP_USER && process.env.SMTP_PASS) {
+    let nodemailer;
+    try { nodemailer = require('nodemailer'); } catch (e) {
+      return { ok: false, error: 'Cần cài nodemailer (npm i nodemailer) hoặc dùng RESEND_API_KEY / BREVO_API_KEY' };
+    }
+    const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+    const port = Number(process.env.SMTP_PORT || 465);
+    const transporter = nodemailer.createTransport({
+      host, port, secure: port === 465,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+    });
+    const info = await transporter.sendMail({
+      from: process.env.EMAIL_FROM || process.env.SMTP_USER,
+      to, subject, html, text
+    });
+    return { ok: true, id: info.messageId, provider: 'smtp' };
+  }
+
+  return { ok: false, error: 'Chưa cấu hình email (RESEND_API_KEY / BREVO_API_KEY / SMTP_USER+SMTP_PASS)' };
+}
+
+function rentalMailBody(r, kind, pkgName) {
+  const st = { created: 'đã được kích hoạt', renewed: 'đã được gia hạn', expiring: 'sắp hết hạn' }[kind] || 'có cập nhật';
+  const title = kind === 'expiring'
+    ? 'Nhắc: gói thuê BOT sắp hết hạn'
+    : (kind === 'renewed' ? 'Gói thuê BOT đã gia hạn' : 'Xác nhận thuê BOT thành công');
+  const end = r.end || '';
+  const start = r.start || '';
+  const daysLeft = end ? Math.ceil((new Date(end + 'T23:59:59+07:00') - Date.now()) / 86400000) : null;
+  const text = [
+    'Xin chào ' + (r.customer || 'bạn') + ',',
+    '',
+    'Gói thuê BOT của bạn ' + st + '.',
+    'Loại: ' + (r.type || '-') + (pkgName ? ' · Gói: ' + pkgName : ''),
+    'Bắt đầu: ' + start,
+    'Kết thúc: ' + end + (daysLeft != null ? ' (còn ~' + daysLeft + ' ngày)' : ''),
+    r.price ? ('Giá: ' + Number(r.price).toLocaleString('vi-VN') + 'đ') : '',
+    r.link ? ('Link box: ' + r.link) : '',
+    r.note ? ('Ghi chú: ' + r.note) : '',
+    '',
+    '— PRO SCRIM YUMEO'
+  ].filter(Boolean).join('\n');
+  const html = '<div style="font-family:system-ui,sans-serif;line-height:1.55;color:#222">'
+    + '<h2 style="color:#c0266b">' + title + '</h2>'
+    + '<p>Xin chào <b>' + String(r.customer || 'bạn').replace(/</g, '') + '</b>,</p>'
+    + '<p>Gói thuê BOT của bạn <b>' + st + '</b>.</p>'
+    + '<table style="border-collapse:collapse;font-size:14px">'
+    + '<tr><td style="padding:6px 12px 6px 0;color:#666">Loại</td><td><b>' + (r.type || '-') + '</b>' + (pkgName ? ' · ' + pkgName : '') + '</td></tr>'
+    + '<tr><td style="padding:6px 12px 6px 0;color:#666">Bắt đầu</td><td>' + start + '</td></tr>'
+    + '<tr><td style="padding:6px 12px 6px 0;color:#666">Kết thúc</td><td><b>' + end + '</b>' + (daysLeft != null ? ' (còn ~' + daysLeft + ' ngày)' : '') + '</td></tr>'
+    + (r.price ? '<tr><td style="padding:6px 12px 6px 0;color:#666">Giá</td><td>' + Number(r.price).toLocaleString('vi-VN') + 'đ</td></tr>' : '')
+    + (r.link ? '<tr><td style="padding:6px 12px 6px 0;color:#666">Box</td><td><a href="' + String(r.link).replace(/"/g, '') + '">Mở box Zalo</a></td></tr>' : '')
+    + '</table>'
+    + (kind === 'expiring' ? '<p style="margin-top:16px;padding:12px;background:#fff7ed;border-radius:8px">Vui lòng gia hạn trước ngày hết hạn để bot không bị gián đoạn.</p>' : '')
+    + '<p style="margin-top:24px;color:#888;font-size:12px">— PRO SCRIM YUMEO</p></div>';
+  return { subject: '[YUMEO] ' + title + (r.customer ? ' · ' + r.customer : ''), html, text };
+}
+
+async function notifyBox(r, kind, message) {
+  const settings = await getSettings();
+  const hook = (settings.notifyHook || process.env.NOTIFY_WEBHOOK || '').replace(/\/+$/, '');
+  const bot = (settings.botUrl || '').replace(/\/+$/, '');
+  const url = hook || (bot ? bot + '/notify' : '');
+  if (!url) return { ok: false, skipped: true, error: 'Chưa cấu hình webhook box (notifyHook / NOTIFY_WEBHOOK)' };
+  const token = settings.botToken || process.env.BOT_TOKEN || '';
+  try {
+    const r2 = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'X-Api-Key': token, Authorization: 'Bearer ' + token } : {})
+      },
+      body: JSON.stringify({
+        action: 'rental_notify',
+        kind,
+        message,
+        rental: {
+          id: r.id, customer: r.customer, gmail: r.gmail, type: r.type,
+          start: r.start, end: r.end, link: r.link, threadId: r.threadId, price: r.price
+        }
+      }),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined
+    });
+    if (!r2.ok) return { ok: false, error: 'Webhook HTTP ' + r2.status };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
+
+async function notifyRental(r, kind, opts) {
+  opts = opts || {};
+  const packages = await listCol('packages');
+  const pkgName = ((packages || []).find(p => p.id === r.packageId) || {}).name || '';
+  const mail = rentalMailBody(r, kind, pkgName);
+  const out = { email: null, box: null };
+
+  if (opts.email !== false && r.gmail) {
+    out.email = await sendMail({ to: String(r.gmail).trim(), subject: mail.subject, html: mail.html, text: mail.text });
+  } else if (opts.email !== false && !r.gmail) {
+    out.email = { ok: false, error: 'Hợp đồng chưa có Gmail' };
+  }
+
+  if (opts.box !== false) {
+    out.box = await notifyBox(r, kind, mail.text);
+  }
+  return out;
+}
+
+async function runExpireReminders() {
+  const settings = await getSettings();
+  const warn = Number(settings.warn) || 7;
+  const today = (() => {
+    const n = new Date(Date.now() + (420 + new Date().getTimezoneOffset()) * 60000);
+    return n.toISOString().slice(0, 10);
+  })();
+  const limit = (() => {
+    const x = new Date(today + 'T00:00:00');
+    x.setDate(x.getDate() + warn);
+    return x.toISOString().slice(0, 10);
+  })();
+  const rentals = await listCol('rentals');
+  const due = (rentals || []).filter(r => {
+    if (!r.end || r.end < today || r.end > limit) return false;
+    // đã nhắc cho cùng mốc end thì bỏ qua
+    if (r.notifyExpireEnd === r.end && r.notifyExpireAt) return false;
+    return true;
+  });
+  const results = [];
+  for (const r of due) {
+    const n = await notifyRental(r, 'expiring', { email: true, box: true });
+    const ok = (n.email && n.email.ok) || (n.box && n.box.ok);
+    if (ok) {
+      // mark notified
+      try {
+        if (USE_SUPABASE) {
+          const cur = await getOne('rentals', r.id) || r;
+          const next = { ...cur, notifyExpireAt: Date.now(), notifyExpireEnd: r.end };
+          delete next.id;
+          await sb.from('rentals').update({ data: next }).eq('id', r.id);
+        }
+        // JSON mode
+        if (!USE_SUPABASE && db.rentals) {
+          const i = db.rentals.findIndex(x => x.id === r.id);
+          if (i >= 0) {
+            db.rentals[i] = { ...db.rentals[i], notifyExpireAt: Date.now(), notifyExpireEnd: r.end };
+            saveJson();
+          }
+        }
+      } catch (e) {}
+    }
+    results.push({ id: r.id, customer: r.customer, end: r.end, ...n });
+  }
+  return { ok: true, warn, today, count: results.length, results };
+}
+
+
 // ============================================================
 //  Business logic
 // ============================================================
@@ -855,6 +1066,29 @@ const server = http.createServer(async (req, res) => {
         return err(res, 415, 'Sai định dạng');
 
       // Public
+      // Notify rental (admin)
+      if (parts[0] === 'notify' && parts[1] === 'rental' && m === 'POST') {
+        const me = await who(req);
+        if (!me) return err(res, 401, 'Chưa đăng nhập');
+        const payload = await body(req).catch(() => ({}));
+        const id = payload.id;
+        const kind = payload.kind || 'created';
+        let r = id ? await getOne('rentals', id) : payload.rental;
+        if (!r) return err(res, 404, 'Không tìm thấy hợp đồng');
+        const n = await notifyRental(r, kind, { email: payload.email !== false, box: payload.box !== false });
+        await logIt(me.username || 'Admin', 'Thông báo thuê BOT (' + kind + ') · ' + (r.customer || id));
+        return json(res, 200, n);
+      }
+      // Cron nhắc hết hạn
+      if (parts[0] === 'notify' && parts[1] === 'rental-reminders' && (m === 'POST' || m === 'GET')) {
+        const secret = process.env.CRON_SECRET || '';
+        const me = await who(req);
+        const hdr = (req.headers['x-cron-secret'] || '');
+        if (!me && (!secret || hdr !== secret)) return err(res, 401, 'Unauthorized');
+        const out = await runExpireReminders();
+        return json(res, 200, out);
+      }
+
       if (parts[0] === 'public' && m === 'GET') return json(res, 200, await publicData(), { 'Cache-Control': 'public, max-age=20, stale-while-revalidate=40' });
       if (parts[0] === 'highlights' && m === 'GET' && !parts[1]) {
         const list = await listCol('highlights');
