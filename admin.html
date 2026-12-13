@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi"><head><script>window.YM_API=0</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="vi"><head><script>window.YM_API=/^https?:$/.test(location.protocol)?1:0</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PRO SCRIM YUMEO · Admin</title>
 <style>
 /*@@ FILE: css/base.css @@*/
@@ -489,7 +489,13 @@ async function music(_,M){const st=(await DB.get('settings','main'))||{},mu={on:
 const idbA=()=>new Promise((ok,no)=>{try{const r=indexedDB.open('ym_local_music',1);r.onupgradeneeded=()=>r.result.createObjectStore('t',{keyPath:'id',autoIncrement:true});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}),
  idbDo=(m,f)=>idbA().then(d=>new Promise((ok,no)=>{const t=d.transaction('t',m),q=f(t.objectStore('t'));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error)})),
  rd=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>no(new Error('Không đọc được file'));r.readAsDataURL(b)}),
- srvUp=async f=>{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,7),CH=600*1024,n=Math.max(1,Math.ceil(f.size/CH));let last;
+ srvUp=async f=>{
+  /* Vercel/Netlify: xin link rồi tải thẳng lên Supabase Storage. server.js không có đường này (404) nên dùng cách chia nhỏ bên dưới. */
+  const q=await fetch('/api/upload-music-url',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({name:f.name})});
+  if(q.status!==404){const j=await q.json().catch(()=>null);if(!q.ok||!j)throw new Error((j&&j.error)||('máy chủ trả về lỗi '+q.status));
+   const fd=new FormData();fd.append('cacheControl','3600');fd.append('',f);const u=await fetch(j.uploadUrl,{method:'PUT',body:fd});
+   if(!u.ok){const e=await u.json().catch(()=>null);throw new Error((e&&e.message)||('Supabase trả về lỗi '+u.status))}return j}
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,7),CH=600*1024,n=Math.max(1,Math.ceil(f.size/CH));let last;
   for(let k=0;k<n;k++){const d=await rd(f.slice(k*CH,(k+1)*CH));let r,j=null;try{r=await fetch('/api/upload-music-part',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({id,name:f.name,i:k,n,data:d})})}catch(e){const er=new Error('mất kết nối tới máy chủ');er.net=1;throw er}
    try{j=await r.json()}catch(e){}if(!r.ok||!j){const er=new Error((j&&j.error)||('máy chủ trả về lỗi '+r.status+(r.status===413?' - giới hạn dung lượng của nginx/Cloudflare':'')));er.st=r.status;er.json=!!j;throw er}last=j}return last};
 const durOf=f=>new Promise(ok=>{const a=new Audio();const u=URL.createObjectURL(f);a.preload='metadata';a.onloadedmetadata=()=>{URL.revokeObjectURL(u);ok(a.duration||0)};a.onerror=()=>{URL.revokeObjectURL(u);ok(0)};a.src=u;setTimeout(()=>{try{URL.revokeObjectURL(u)}catch(e){}ok(0)},8000)});
@@ -594,7 +600,8 @@ function build(T0,LT0,tx,toLT){let LT=LT0.slice(),T=T0.concat(LT),i=0,playing=fa
  q('.mpm').addEventListener('click',()=>el.classList.remove('lst'));
  renderList();
  setInterval(ui,500);ui();
- if(want){play();const arm=()=>{['pointerdown','keydown','touchstart'].forEach(e=>removeEventListener(e,arm,true));if(want&&!playing)play()};['pointerdown','keydown','touchstart'].forEach(e=>addEventListener(e,arm,true))}}
+ if(want){play();/* Trình duyệt chặn tự phát có tiếng: thử lại ở mỗi lần chạm/bấm/gõ phím cho đến khi nhạc chạy */
+   const EV=['pointerup','touchend','click','keydown'],arm=e=>{if(el.contains(e.target))return;if(want&&!playing)play();if(!want||playing)EV.forEach(x=>removeEventListener(x,arm,true))};EV.forEach(x=>addEventListener(x,arm,true))}}
 })();
 
 </script>
