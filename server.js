@@ -493,6 +493,13 @@ async function register(b, ip) {
   if (same.some(x => String(x.code).toLowerCase() === code.toLowerCase()))
     return { code: 400, error: 'Code Name này đã có trong khung ' + slot, field: 'code' };
 
+  const captainZalo = String(b.captainZalo || '').trim().replace(/\s+/g, ' ');
+  if (captainZalo.length < 2 || captainZalo.length > 40)
+    return { code: 400, error: 'Tên Zalo đội trưởng cần 2–40 ký tự', field: 'captainZalo' };
+  const captainId = String(b.captainId || '').trim().replace(/\s+/g, '');
+  if (captainId.length < 3 || captainId.length > 20)
+    return { code: 400, error: 'ID đội trưởng cần 3–20 ký tự', field: 'captainId' };
+
   const M = Array.isArray(b.members) ? b.members : [];
   if (M.length < MIN_P || M.length > MAX_P) return { code: 400, error: 'Đội hình cần ' + MIN_P + '–' + MAX_P + ' người', field: 'members' };
 
@@ -517,6 +524,7 @@ async function register(b, ip) {
     id: uid(),
     createdAt: Date.now(),
     name, code, logo, members: mem,
+    captainZalo, captainId,
     slot, date: d,
     status: 'PENDING', ver: 1, sync: 'NONE', onBot: false, ip
   };
@@ -526,7 +534,8 @@ async function register(b, ip) {
       id: t.id, name: t.name, code: t.code, logo: t.logo,
       members: t.members, slot: t.slot, date: t.date,
       status: t.status, ver: t.ver, sync: t.sync,
-      on_bot: t.onBot, ip: t.ip, created_at: t.createdAt
+      on_bot: t.onBot, ip: t.ip, created_at: t.createdAt,
+      data: { captainZalo: t.captainZalo, captainId: t.captainId }
     });
     if (error) throw error;
   } else {
@@ -692,7 +701,8 @@ async function adminApi(req, res, parts, me) {
           id: idn, name: o.name, code: o.code, logo: o.logo,
           members: o.members || [], slot: o.slot, date: o.date,
           status: o.status || 'PENDING', ver: o.ver || 1,
-          sync: o.sync || 'NONE', on_bot: !!o.onBot, ip: o.ip, created_at: now
+          sync: o.sync || 'NONE', on_bot: !!o.onBot, ip: o.ip, created_at: now,
+          data: { captainZalo: o.captainZalo || '', captainId: o.captainId || '' }
         };
         await sb.from('teams').insert(row);
         return json(res, 200, sbRowToObj('teams', row));
@@ -756,6 +766,14 @@ async function adminApi(req, res, parts, me) {
           if (o[k] !== undefined) upd[k] = o[k];
         });
         if (o.onBot !== undefined) upd.on_bot = !!o.onBot;
+        if (o.captainZalo !== undefined || o.captainId !== undefined) {
+          const cur = await getOne('teams', rid) || {};
+          upd.data = {
+            ...(cur.captainZalo || cur.captainId ? { captainZalo: cur.captainZalo, captainId: cur.captainId } : {}),
+            ...(o.captainZalo !== undefined ? { captainZalo: o.captainZalo } : {}),
+            ...(o.captainId !== undefined ? { captainId: o.captainId } : {})
+          };
+        }
         await sb.from('teams').update(upd).eq('id', rid);
         return json(res, 200, await getOne('teams', rid));
       }
