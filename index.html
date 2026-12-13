@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi"><head><script>window.YM_API=0</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="vi"><head><script>window.YM_API=/^https?:$/.test(location.protocol)?1:0</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PRO SCRIM YUMEO • PHÒNG SCRIM FREE FIRE</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@800;900&family=Inter:wght@400;600;700;800&family=Be+Vietnam+Pro:wght@600;700;800&family=Anton&display=swap" rel="stylesheet">
 <style>
@@ -212,6 +212,16 @@ a:focus-visible,button:focus-visible,input:focus-visible,.drop:focus-within{outl
 .ft{position:relative;margin-top:30px;background:#c27fa026;border-top:1px solid var(--bd)}.ft::before{content:'';position:absolute;left:0;right:0;top:-1px;height:1px;background:linear-gradient(90deg,transparent,#e5afca,#f472b6,transparent)}
 .fti{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:24px 20px}.ft .brand img{height:34px}
 .soc{display:flex;gap:8px;margin-left:auto}.soc a{display:grid;place-items:center;width:40px;height:40px;border-radius:13px;background:#d898b807;border:1px solid var(--bd2);color:var(--tx);transition:.2s}.soc a svg{width:17px;height:17px}.soc a:hover{border-color:var(--pk);transform:translateY(-2px)}
+.ftg{display:grid;grid-template-columns:1.6fr 1fr 1.3fr;gap:32px;padding:36px 20px 26px}
+.ftc{display:flex;flex-direction:column;gap:9px;font-size:13.5px;color:var(--mu)}
+.ftc h5{margin:0 0 4px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--tx)}
+.ftc a{color:var(--mu);text-decoration:none;transition:.2s}.ftc a:hover{color:var(--pk);transform:translateX(3px)}
+.ftb p{margin:6px 0 4px;line-height:1.6;max-width:380px}
+.ftb .soc{margin-top:6px}
+.ftb2{border-top:1px solid var(--bd);padding:14px 0;text-align:center}
+.ftb2 .cp{margin:0!important;width:auto!important}
+.ft{padding-bottom:0!important}
+@media(max-width:760px){.ftg{grid-template-columns:1fr;gap:22px;padding:28px 18px 20px}.ftb2{padding-bottom:96px}}
 .cp{color:#b39da8;font-size:12px}.fb+.cp{margin-left:auto}
 /* Trang đăng ký */
 .rgp{position:relative;padding:36px 0 60px}
@@ -779,7 +789,7 @@ async function slotTeams(t,date){return(await pubTeams()).filter(x=>x.slot===t&&
 function shell(inner,act){const L=(k,h,t)=>`<a class="nl${act===k?' on':''}" href="${h}">${t}</a>`,soc=[['zalo','Zalo',IC.zalo],['tiktok','TikTok',IC.tiktok],['facebook','Facebook',IC.fb],['youtube','YouTube',IC.yt]].filter(x=>CFG.links[x[0]]);
  return`<header class="ph"><div class="wr phi">${brandHTML()}<button class="burger" aria-label="Menu">${IC.menu}</button><nav>${L('home','#/',IC.game+'<span>Sảnh</span>')}${L('lich','#/lich',IC.list+'<span>Bảng đấu</span>')}<a class="vpill${act==='y'?' on':''}" href="#/cong-dong">${IC.users}<span>Cộng đồng</span><i></i></a><a class="vpill${act==='guide'?' on':''}" href="#/huong-dan">${IC.book}<span>Hướng dẫn</span><i></i></a><a class="regbtn${act==='join'?' on':''}" href="#/tham-gia">${IC.user}<span>Ghi danh Team</span></a><a class="adm2 adm" href="#/admin" title="Quản trị">${IC.lock}<span>BTC</span></a></nav></div></header>
  ${inner}
- <footer class="ft"><div class="wr fti"><div class="fb">${brandHTML()}</div>${soc.length?`<div class="soc">${soc.map(x=>`<a href="${esc(CFG.links[x[0]])}" target="_blank" rel="noopener" title="${x[1]}" aria-label="${x[1]}">${x[2]}</a>`).join('')}</div>`:''}<div class="cp">© ${new Date().getFullYear()} ${esc(NM)}</div></div></footer>`}
+ <footer class="ft"><div class="wr ftg"><div class="ftc ftb"><div class="fb">${brandHTML()}</div><p>Giải scrim Free Fire miễn phí dành cho cộng đồng. Đăng ký nhanh, xếp bảng minh bạch, cập nhật lịch đấu mỗi ngày.</p>${soc.length?`<div class="soc">${soc.map(x=>`<a href="${esc(CFG.links[x[0]])}" target="_blank" rel="noopener" title="${x[1]}" aria-label="${x[1]}">${x[2]}</a>`).join('')}</div>`:''}</div><div class="ftc"><h5>Khám phá</h5><a href="#/">Sảnh</a><a href="#/lich">Bảng đấu</a><a href="#/cong-dong">Cộng đồng</a><a href="#/huong-dan">Hướng dẫn</a><a href="#/tham-gia">Ghi danh Team</a></div><div class="ftc"><h5>Lưu ý</h5><span>Chỉ đăng ký bằng link chính thức do BTC gửi trong box Zalo.</span><span>Lịch đấu đổi ngày lúc 06:00 mỗi ngày.</span><span>Mỗi Code Name và ID game chỉ dùng một lần trong cùng khung giờ.</span></div></div><div class="ftb2"><div class="wr"><div class="cp">© ${new Date().getFullYear()} ${esc(NM)} · Chơi đẹp, thắng xứng đáng</div></div></div></footer>`}
 /* --- Lịch thi đấu: thanh khung giờ + bảng đội (chỉ logo + tên) --- */
 async function schedHTML(){const all=await pubTeams(),SL=getSlots();if(!SL.length)return`<div class="empty"><i>${IC.clock}</i><h4>Chưa có khung giờ</h4><p>BTC chưa mở khung giờ nào hôm nay.</p></div>`;
  const inf=SL.map(s=>{const i=slotInfo(s.t),T=all.filter(x=>x.slot===s.t&&x.date===i.date).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)),cap=s.max*s.boards;return{...s,...i,T,cap,n:T.length}});
