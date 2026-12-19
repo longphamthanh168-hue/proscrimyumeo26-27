@@ -328,12 +328,40 @@ async function saveSettings(obj) {
   saveJson();
 }
 
+function slotNames(x) {
+  let n = Array.isArray(x && x.names) ? x.names.map(s => String(s == null ? '' : s).trim().slice(0, 20)).filter(Boolean) : [];
+  n = n.filter((v, i) => n.findIndex(w => w.toLowerCase() === v.toLowerCase()) === i).slice(0, 10);
+  if (!n.length) {
+    const c = Math.min(10, Math.max(1, parseInt(x && x.boards) || 4));
+    n = Array.from({ length: c }, (_, k) => 'Bảng ' + 'ABCDEFGHIJ'[k]);
+  }
+  return n;
+}
+const teamBoard = t => String((t && (t.board || (t.data && t.data.board))) || '');
+// Gán bảng cho từng team trong 1 khung giờ: team đã chọn bảng thì giữ nguyên, team cũ (chưa có bảng) tự xếp vào bảng còn chỗ
+function assignBoards(list, S) {
+  const cnt = S.names.map(() => 0), res = list.map(() => -1);
+  list.forEach((t, i) => {
+    const b = teamBoard(t).toLowerCase();
+    const k = b ? S.names.findIndex(n => n.toLowerCase() === b) : -1;
+    if (k >= 0) { res[i] = k; cnt[k]++; }
+  });
+  list.forEach((t, i) => {
+    if (res[i] < 0) {
+      let k = cnt.findIndex(c => c < S.max);
+      if (k < 0) k = cnt.length - 1;
+      res[i] = k; cnt[k]++;
+    }
+  });
+  return { res, cnt };
+}
+
 async function getSlots() {
   const s = await getSettings();
   const slots = Array.isArray(s.slots) && s.slots.length
     ? s.slots
     : SLOT0.map(t => ({ t }));
-  return slots.map(x => ({ t: x.t, max: 15, boards: Math.min(10,Math.max(1,parseInt(x.boards)||4)) })).sort((a, b) => slOrd(a.t) - slOrd(b.t));
+  return slots.map(x => { const names = slotNames(x); return { t: x.t, max: 15, boards: names.length, names }; }).sort((a, b) => slOrd(a.t) - slOrd(b.t));
 }
 
 async function slotTeams(t, date) {
@@ -655,19 +683,21 @@ async function publicData() {
   let teams;
   if (USE_SUPABASE) {
     const { data } = await sb.from('teams')
-      .select('slot, date, name, logo, status, created_at')
+      .select('slot, date, name, logo, status, created_at, data')
       .eq('date', d)
       .neq('status', 'REJECTED');
     teams = (data || []).map(t => ({
       slot: t.slot, date: t.date, name: t.name,
-      logo: slimLogo(t.logo), status: t.status, createdAt: t.created_at
+      logo: slimLogo(t.logo), status: t.status, createdAt: t.created_at,
+      board: (t.data && t.data.board) || ''
     }));
   } else {
     teams = db.teams
       .filter(t => t.date === d && t.slot && t.status !== 'REJECTED')
       .map(t => ({
         slot: t.slot, date: t.date, name: t.name,
-        logo: slimLogo(t.logo), status: t.status, createdAt: t.createdAt
+        logo: slimLogo(t.logo), status: t.status, createdAt: t.createdAt,
+        board: t.board || ''
       }));
   }
   return { ...(await pubSettings()), today: d, teams };
@@ -678,8 +708,8 @@ async function regInfo() {
   const slots = await getSlots();
   const result = [];
   for (const s of slots) {
-    const n = (await slotTeams(s.t, d)).length;
-    result.push({ ...s, n, past: slotPast(s.t) });
+    const T = await slotTeams(s.t, d);
+    result.push({ ...s, n: T.length, bc: assignBoards(T, s).cnt, past: slotPast(s.t) });
   }
   const settings = await getSettings();
   return { ok: true, open: settings.regOpen !== false, today: d, slots: result };
@@ -698,6 +728,14 @@ async function register(b, ip) {
   const d = cyc();
   const same = await slotTeams(slot, d);
   if (same.length >= S.max * S.boards) return { code: 400, error: 'Khung ' + slot + ' đã đủ đội', field: 'slot' };
+
+  // Chọn bảng (tên bảng do Admin đặt trong Khung giờ)
+  const { cnt } = assignBoards(same, S);
+  const bn = String(b.board || '').trim();
+  let bi = S.names.findIndex(n => n.toLowerCase() === bn.toLowerCase());
+  if (bi < 0 && S.names.length === 1 && !bn) bi = 0;
+  if (bi < 0) return { code: 400, error: 'Vui lòng chọn bảng', field: 'board' };
+  if (cnt[bi] >= S.max) return { code: 400, error: S.names[bi] + ' đã đủ ' + S.max + ' đội, vui lòng chọn bảng khác', field: 'board' };
 
   const logo = String(b.logo || '');
   if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 100000)
@@ -742,7 +780,7 @@ async function register(b, ip) {
     id: uid(),
     createdAt: Date.now(),
     name, code, logo, members: mem,
-    captainZalo, captainId,
+    captainZalo, captainId, board: S.names[bi],
     slot, date: d,
     status: 'PENDING', ver: 1, sync: 'NONE', onBot: false, ip
   };
@@ -753,7 +791,7 @@ async function register(b, ip) {
       members: t.members, slot: t.slot, date: t.date,
       status: t.status, ver: t.ver, sync: t.sync,
       on_bot: t.onBot, ip: t.ip, created_at: t.createdAt,
-      data: { captainZalo: t.captainZalo, captainId: t.captainId }
+      data: { captainZalo: t.captainZalo, captainId: t.captainId, board: t.board }
     });
     if (error) throw error;
   } else {
@@ -762,8 +800,8 @@ async function register(b, ip) {
   }
 
   await logIt('Khách', 'Đăng ký Team ' + code + ' (khung ' + slot + ')');
-  const pos = same.length + 1;
-  return { code: 200, ok: true, slot, date: d, pos, board: Math.ceil(pos / S.max) };
+  const pos = cnt[bi] + 1;
+  return { code: 200, ok: true, slot, date: d, pos, board: bi + 1, boardName: S.names[bi] };
 }
 
 // ============================================================
@@ -920,7 +958,7 @@ async function adminApi(req, res, parts, me) {
           members: o.members || [], slot: o.slot, date: o.date,
           status: o.status || 'PENDING', ver: o.ver || 1,
           sync: o.sync || 'NONE', on_bot: !!o.onBot, ip: o.ip, created_at: now,
-          data: { captainZalo: o.captainZalo || '', captainId: o.captainId || '' }
+          data: { captainZalo: o.captainZalo || '', captainId: o.captainId || '', board: String(o.board || '') }
         };
         await sb.from('teams').insert(row);
         return json(res, 200, sbRowToObj('teams', row));
@@ -984,14 +1022,16 @@ async function adminApi(req, res, parts, me) {
           if (o[k] !== undefined) upd[k] = o[k];
         });
         if (o.onBot !== undefined) upd.on_bot = !!o.onBot;
-        if (o.captainZalo !== undefined || o.captainId !== undefined) {
-          const cur = await getOne('teams', rid) || {};
-          upd.data = {
-            ...(cur.captainZalo || cur.captainId ? { captainZalo: cur.captainZalo, captainId: cur.captainId } : {}),
-            ...(o.captainZalo !== undefined ? { captainZalo: o.captainZalo } : {}),
-            ...(o.captainId !== undefined ? { captainId: o.captainId } : {})
-          };
-        }
+        if (o.captainZalo !== undefined || o.captainId !== undefined || o.board !== undefined) {
+        const cur = await getOne('teams', rid) || {};
+        upd.data = {
+          ...(cur.captainZalo || cur.captainId ? { captainZalo: cur.captainZalo, captainId: cur.captainId } : {}),
+          ...(cur.board ? { board: cur.board } : {}),
+          ...(o.captainZalo !== undefined ? { captainZalo: o.captainZalo } : {}),
+          ...(o.captainId !== undefined ? { captainId: o.captainId } : {}),
+          ...(o.board !== undefined ? { board: String(o.board || '') } : {})
+        };
+      }
         await sb.from('teams').update(upd).eq('id', rid);
         return json(res, 200, await getOne('teams', rid));
       }

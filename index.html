@@ -964,7 +964,10 @@ async function pubTeams(){try{if(API){const now=Date.now();if(window._pubC&&now-
 const vnNow=()=>new Date(Date.now()+(420+new Date().getTimezoneOffset())*60000);
 const cycD=()=>{const n=vnNow();n.setHours(0,0,0,0);if(vnNow().getHours()<6)n.setDate(n.getDate()-1);return n},cyc=()=>iso(cycD());
 const slOrd=t=>{const[h,m]=String(t).split(':').map(Number);return(h<6?h+24:h)*60+m};
-const getSlots=()=>(Array.isArray(ST.slots)?ST.slots:CFG.slots.map(t=>({t}))).map(x=>({t:x.t,max:15,boards:Math.min(10,Math.max(1,parseInt(x.boards)||4))})).sort((a,b)=>slOrd(a.t)-slOrd(b.t));
+const slotNames=x=>{let n=Array.isArray(x&&x.names)?x.names.map(s=>String(s==null?'':s).trim().slice(0,20)).filter(Boolean):[];n=n.filter((v,i)=>n.findIndex(w=>w.toLowerCase()===v.toLowerCase())===i).slice(0,10);if(!n.length){const c=Math.min(10,Math.max(1,parseInt(x&&x.boards)||4));n=Array.from({length:c},(_,k)=>'Bảng '+'ABCDEFGHIJ'[k])}return n};
+/* Gán bảng: team đã chọn bảng thì giữ nguyên, team cũ chưa có bảng tự xếp vào bảng còn chỗ */
+const assignBoards=(list,S)=>{const cnt=S.names.map(()=>0),res=list.map(()=>-1);list.forEach((t,i)=>{const b=String(t.board||'').toLowerCase(),k=b?S.names.findIndex(n=>n.toLowerCase()===b):-1;if(k>=0){res[i]=k;cnt[k]++}});list.forEach((t,i)=>{if(res[i]<0){let k=cnt.findIndex(c=>c<S.max);if(k<0)k=cnt.length-1;res[i]=k;cnt[k]++}});return{res,cnt}};
+const getSlots=()=>(Array.isArray(ST.slots)?ST.slots:CFG.slots.map(t=>({t}))).map(x=>{const names=slotNames(x);return{t:x.t,max:15,boards:names.length,names}}).sort((a,b)=>slOrd(a.t)-slOrd(b.t));
 function slotInfo(t){const b=cycD(),[h,m]=t.split(':').map(Number),d=new Date(b.getFullYear(),b.getMonth(),b.getDate()+(h<6?1:0),h,m);return{d,past:vnNow()>=d,date:iso(b)}}
 const WD=['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
 async function slotTeams(t,date){return(await pubTeams()).filter(x=>x.slot===t&&x.date===date).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0))}
@@ -974,19 +977,19 @@ function shell(inner,act){const L=(k,h,t)=>`<a class="nl${act===k?' on':''}" hre
  <footer class="ft"><div class="wr ftg"><div class="ftc ftb"><div class="fb">${brandHTML()}</div><p>Giải scrim Free Fire miễn phí dành cho cộng đồng. Đăng ký nhanh, xếp bảng minh bạch, cập nhật lịch đấu mỗi ngày.</p>${soc.length?`<div class="soc">${soc.map(x=>`<a href="${esc(CFG.links[x[0]])}" target="_blank" rel="noopener" title="${x[1]}" aria-label="${x[1]}">${x[2]}</a>`).join('')}</div>`:''}</div><div class="ftc"><h5>Khám phá</h5><a href="#/">Sảnh</a><a href="#/lich">Bảng đấu</a><a href="#/cong-dong">Cộng đồng</a><a href="#/huong-dan">Hướng dẫn</a><a href="#/tham-gia">Ghi danh Team</a></div><div class="ftc"><h5>Lưu ý</h5><span>Chỉ đăng ký bằng link chính thức do BTC gửi trong box Zalo.</span><span>Lịch đấu đổi ngày lúc 06:00 mỗi ngày.</span><span>Mỗi Code Name và ID game chỉ dùng một lần trong cùng khung giờ.</span></div></div><div class="ftb2"><div class="wr"><div class="cp">© ${new Date().getFullYear()} ${esc(NM)} · Chơi đẹp, thắng xứng đáng</div></div></div></footer>`}
 /* --- Lịch thi đấu: thanh khung giờ + bảng đội (chỉ logo + tên) --- */
 async function schedHTML(){const all=await pubTeams(),SL=getSlots();if(!SL.length)return`<div class="empty"><i>${IC.clock}</i><h4>Chưa có khung giờ</h4><p>BTC chưa mở khung giờ nào hôm nay.</p></div>`;
- const inf=SL.map(s=>{const i=slotInfo(s.t),T=all.filter(x=>x.slot===s.t&&x.date===i.date).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)),cap=s.max*s.boards;return{...s,...i,T,cap,n:T.length}});
+ const inf=SL.map(s=>{const i=slotInfo(s.t),T=all.filter(x=>x.slot===s.t&&x.date===i.date).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)),cap=s.max*s.boards,a=assignBoards(T,s),B=s.names.map(()=>[]);T.forEach((t,j)=>B[a.res[j]].push(t));return{...s,...i,T,B,cap,n:T.length}});
  if(inf.every(x=>x.past))return SDONE();let sel=window._slot;if(!sel||!inf.some(x=>x.t===sel)){const f=inf.find(x=>!x.past);sel=(f||inf[inf.length-1]).t;window._bd=null}window._slot=sel;const cur=inf.find(x=>x.t===sel),cd=cycD(),nx=inf.find(x=>!x.past);
  const list=inf.map(x=>{const full=x.n>=x.cap,st=x.past?'Đã qua':full?'Đủ Team':x===nx?'Sắp diễn ra':x.n?'Đang nhận Team':'Còn trống';
-  const ex=window._exp===x.t,br=ex?`<div class="s2br">${Array.from({length:x.boards},(_,k)=>k).map(k=>`<button class="${x.t===sel&&window._bd===k?'on':''}" data-go-slot="${x.t}" data-go-bd="${k}">Bảng ${'ABCDEFGHIJ'[k]}<small>${x.T.slice(k*x.max,(k+1)*x.max).length}/${x.max}</small></button>`).join('')}</div>`:'';
-   return`<div class="s2w"><button class="s2${x.past?' past':''}${full?' full':''}${x===nx?' nx2':''}${x.t===sel?' on':''}" data-slot="${x.t}"><i class="dot"></i><b>${x.t}</b><span class="s2m"><em>${st}</em><small>${x.n}/${x.cap}</small></span><i class="s2b"><i style="width:${Math.min(100,x.n/x.cap*100)}%"></i></i></button><button class="s2x" data-exp="${x.t}" aria-expanded="${ex}" aria-label="Xem bảng A, B, C, D của khung ${x.t}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>${br}</div>`}).join('');
+  const ex=window._exp===x.t,br=ex?`<div class="s2br">${Array.from({length:x.boards},(_,k)=>k).map(k=>`<button class="${x.t===sel&&window._bd===k?'on':''}" data-go-slot="${x.t}" data-go-bd="${k}">${esc(x.names[k])}<small>${x.B[k].length}/${x.max}</small></button>`).join('')}</div>`:'';
+   return`<div class="s2w"><button class="s2${x.past?' past':''}${full?' full':''}${x===nx?' nx2':''}${x.t===sel?' on':''}" data-slot="${x.t}"><i class="dot"></i><b>${x.t}</b><span class="s2m"><em>${st}</em><small>${x.n}/${x.cap}</small></span><i class="s2b"><i style="width:${Math.min(100,x.n/x.cap*100)}%"></i></i></button><button class="s2x" data-exp="${x.t}" aria-expanded="${ex}" aria-label="Xem các bảng của khung ${x.t}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>${br}</div>`}).join('');
  const nb=cur.boards,bd=Number.isInteger(window._bd)&&window._bd<nb?window._bd:null,full=cur.n>=cur.cap;
-  const grid=g=>`<div class="tiles">${Array.from({length:cur.max},(_,k)=>{const t=cur.T[g*cur.max+k],no=pad(k+1);return t?`<div class="tile" style="--d:${k*20}ms"><span class="tn">${no}</span><img src="${esc(logoOf(t))}" alt=""><b title="${esc(t.name)}">${esc(t.name)}</b><u class="${t.status==='APPROVED'?'ok':'pd'}">${t.status==='APPROVED'?'Đã duyệt':'Chờ duyệt'}</u></div>`:`<div class="tile em" style="--d:${k*20}ms"><span class="tn">${no}</span><i>${IC.plus}</i><b>Slot trống</b></div>`}).join('')}</div>`;
-  const cnt=g=>cur.T.slice(g*cur.max,(g+1)*cur.max).length;
-  const tiles=bd===null?Array.from({length:nb},(_,g)=>`<div class="bd"><h5 class="bdh">Bảng ${'ABCDEFGHIJ'[g]}<small>${cnt(g)}/${cur.max}</small></h5>${grid(g)}</div>`).join(''):`<div class="bd">${grid(bd)}</div>`;
+  const grid=g=>`<div class="tiles">${Array.from({length:cur.max},(_,k)=>{const t=cur.B[g][k],no=pad(k+1);return t?`<div class="tile" style="--d:${k*20}ms"><span class="tn">${no}</span><img src="${esc(logoOf(t))}" alt=""><b title="${esc(t.name)}">${esc(t.name)}</b><u class="${t.status==='APPROVED'?'ok':'pd'}">${t.status==='APPROVED'?'Đã duyệt':'Chờ duyệt'}</u></div>`:`<div class="tile em" style="--d:${k*20}ms"><span class="tn">${no}</span><i>${IC.plus}</i><b>Slot trống</b></div>`}).join('')}</div>`;
+  const cnt=g=>cur.B[g].length;
+  const tiles=bd===null?Array.from({length:nb},(_,g)=>`<div class="bd"><h5 class="bdh">${esc(cur.names[g])}<small>${cnt(g)}/${cur.max}</small></h5>${grid(g)}</div>`).join(''):`<div class="bd">${grid(bd)}</div>`;
  const st=cur.past?['past','Đã qua giờ']:full?['full','Đủ Team']:cur===nx?['live','Sắp diễn ra']:['open','Đang nhận Team'];
  return`<div class="sch2"><aside class="sl2"><div class="sl2h">${IC.cal}<span><b>${WD[cd.getDay()]}</b><small>${fmt(cyc())}</small></span></div><div class="sl2l">${list}</div></aside>
  <div class="bp"><div class="bph"><div><small>Khung giờ</small><b>${cur.t}</b></div><span class="chip ${st[0]}">${st[1]}</span><div class="bpc"><b>${cur.n}</b><small>/ ${cur.cap} Team</small></div></div>
-  <div class="btabs"><button data-bd="all" class="${bd===null?'on':''}">Tất cả<small>${cur.n}/${cur.cap}</small></button>${Array.from({length:nb},(_,k)=>`<button data-bd="${k}" class="${k===bd?'on':''}">Bảng ${'ABCDEFGHIJ'[k]}<small>${cnt(k)}/${cur.max}</small></button>`).join('')}</div>
+  <div class="btabs"><button data-bd="all" class="${bd===null?'on':''}">Tất cả<small>${cur.n}/${cur.cap}</small></button>${Array.from({length:nb},(_,k)=>`<button data-bd="${k}" class="${k===bd?'on':''}">${esc(cur.names[k])}<small>${cnt(k)}/${cur.max}</small></button>`).join('')}</div>
   ${cur.past&&cur.n?`<div class="note">${IC.warn}Khung ${cur.t} đã qua giờ, danh sách Team vẫn được giữ lại.</div>`:''}
   ${cur.n||!cur.past?`<div class="bds${bd===null?'':' one'}">${tiles}</div>`:`<div class="empty"><i>${IC.clock}</i><h4>Khung ${cur.t} không có Team</h4><p>Khung này đã qua giờ thi đấu.</p></div>`}
   <div class="bpf"><span><i class="lg1"></i>Đã duyệt</span><span><i class="lg2"></i>Chờ duyệt</span><span><i class="lg3"></i>Slot trống</span></div></div></div>`}
@@ -1006,7 +1009,7 @@ function guidePage(){document.title='Hướng dẫn • '+NM;
  const steps=[
   ['1','Vào box Zalo','Mở trang Ghi danh Team, chọn box Zalo của BTC và tham gia.'],
   ['2','Nhận link đăng ký','BTC gửi link form trong box. Chỉ dùng link chính thức.'],
-  ['3','Chọn khung giờ','Chọn khung còn slot, chưa qua giờ.'],
+  ['3','Chọn khung giờ & bảng','Chọn khung còn slot, rồi chọn bảng còn chỗ.'],
   ['4','Điền thông tin Team','Logo, tên Team, Code Name + 4–6 thành viên (tên + ID game).'],
   ['5','Gửi & chờ duyệt','Team hiện trạng thái Chờ duyệt. BTC duyệt xong là lên bảng.']
  ];
@@ -1066,13 +1069,14 @@ async function home(go){document.title=NM+' • '+CFG.tag.toUpperCase();const{fi
  scrollTo(0,0)}
 /* --- Trang đăng ký (chỉ vào bằng link #/dk/<mã> từ Admin): chọn khung giờ · Logo · Tên Team · Code Name · đội hình 4 người, nút + thêm tối đa 6 --- */
 const MIN_P=4,MAX_P=6;
-async function regPage(key){let logo='',slot='';
+async function regPage(key){let logo='',slot='',board='',SLc=[];
  let RI=null;if(API){try{const r=await fetch('/api/reg/'+encodeURIComponent(key),{cache:'no-store'});if(r.ok)RI=await r.json()}catch(e){}}
  if(API?!RI:(!ST.regKey||key!==ST.regKey)){A.innerHTML=shell(`<div class="rgp"><div class="wr"><div class="empty" style="max-width:560px;margin:30px auto"><i>${IC.lock}</i><h4>Link đăng ký không hợp lệ</h4><p>Link đã cũ hoặc bị sai. Vui lòng lấy link mới nhất trong box Zalo của BTC.</p><a class="btn" href="#/" style="margin-top:14px">Về trang chủ</a></div></div></div>`,'');return}
  if(API?!RI.open:ST.regOpen===false){A.innerHTML=shell(`<div class="rgp"><div class="wr"><div class="empty" style="max-width:560px;margin:30px auto"><i>${IC.clock}</i><h4>Đăng ký đang tạm đóng</h4><p>BTC đã tạm đóng đăng ký. Theo dõi box Zalo để biết khi nào mở lại.</p><a class="btn" href="#/lich" style="margin-top:14px">Xem lịch thi đấu</a></div></div></div>`,'');return}
- A.innerHTML=shell(`<div class="rgp"><div class="wr"><div class="sech"><span class="bdg">${esc(NM)} • ${esc(CFG.tag)}</span><h2 style="margin-top:14px">Đăng ký <em>Team</em></h2><small>${WD[cycD().getDay()]}, ${fmt(cyc())} · Chọn khung giờ · Logo · Tên Team · Zalo/ID đội trưởng · Đội hình ${MIN_P}–${MAX_P} người</small></div><div class="reg">
+ A.innerHTML=shell(`<div class="rgp"><div class="wr"><div class="sech"><span class="bdg">${esc(NM)} • ${esc(CFG.tag)}</span><h2 style="margin-top:14px">Đăng ký <em>Team</em></h2><small>${WD[cycD().getDay()]}, ${fmt(cyc())} · Chọn khung giờ · Chọn bảng · Logo · Tên Team · Zalo/ID đội trưởng · Đội hình ${MIN_P}–${MAX_P} người</small></div><div class="reg">
   <div class="pn" id="reg"><div id="fw"><div class="fm">
-   <div class="sbx"><div class="mhd"><b>1. Chọn khung giờ *</b><span id="sct">Chưa chọn</span></div><div class="spk" id="spk"></div><span class="er" id="e0"></span></div>
+   <div class="sbx"><div class="mhd"><b>1. Chọn khung giờ *</b><span id="sct">Chưa chọn</span></div><div class="spk" id="spk"></div><span class="er" id="e0"></span>
+    <div class="mhd" style="margin-top:14px"><b>Chọn bảng *</b><span id="bct">Chưa chọn</span></div><div class="spk" id="bpk"></div><span class="er" id="e7"></span></div>
    <label>2. Logo Team *<span class="drop" id="dz"><img id="pi" src="${UPI}" alt=""><span><b id="fn">Chọn logo từ máy tính</b><small>PNG / JPG / WEBP · tự thu nhỏ khi tải lên</small></span><input type="file" id="rl" accept="image/*"></span><span class="er" id="e1"></span></label>
    <div class="g2"><label>3. Tên Team *<input id="rn" maxlength="40" placeholder="VD: Thanh Long Media" autocomplete="off"><span class="er" id="e2"></span></label>
    <label>Code Name *<input id="rc" maxlength="16" placeholder="VD: TLM" autocomplete="off"><span class="er" id="e3"></span></label></div>
@@ -1082,12 +1086,20 @@ async function regPage(key){let logo='',slot='';
     <button type="button" class="madd" id="madd">${IC.plus}Thêm thành viên <small>(tối đa ${MAX_P})</small></button><span class="er" id="e4"></span></div></div>
    <p class="pvn">Trên website chỉ hiện <b>logo</b> và <b>tên Team</b>. Code Name, Zalo/ID đội trưởng và đội hình chỉ BTC xem được.</p>
    <button class="btn big" id="rs" style="width:100%;margin-top:14px">${IC.user}Gửi đăng ký</button></div></div></div></div></div>`,'');
+ /* chọn bảng của khung đã chọn (tên bảng do Admin đặt) */
+ const drawBoards=()=>{const S=SLc.find(x=>x.t===slot),el=$('#bpk');
+  if(!S){board='';el.innerHTML='<p class="mut">Chọn khung giờ trước để chọn bảng.</p>';$('#bct').textContent='Chưa chọn';return}
+  const bc=S.bc||S.names.map(()=>0);if(board&&!S.names.includes(board))board='';
+  if(!board&&S.names.length===1&&bc[0]<S.max)board=S.names[0];
+  if(board&&bc[S.names.indexOf(board)]>=S.max)board='';
+  el.innerHTML=S.names.map((nm,k)=>{const full=bc[k]>=S.max;return`<button type="button" class="sp1${full?' off':''}${board===nm?' on':''}" data-b="${esc(nm)}"${full?' disabled':''}><b>${esc(nm)}</b><small>${full?'Đã đủ đội':`Còn ${S.max-bc[k]} slot`}</small></button>`}).join('');
+  $('#bct').textContent=board||'Chưa chọn'};
  /* chọn khung giờ */
- const drawSlots=async()=>{let SL,all=[];if(API){try{const r=await fetch('/api/reg/'+encodeURIComponent(key),{cache:'no-store'});if(r.ok)RI=await r.json()}catch(e){}SL=RI.slots}else{SL=getSlots();all=await pubTeams()}
+ const drawSlots=async()=>{let SL,all=[];if(API){try{const r=await fetch('/api/reg/'+encodeURIComponent(key),{cache:'no-store'});if(r.ok)RI=await r.json()}catch(e){}SL=RI.slots.map(x=>({...x,names:slotNames(x)}))}else{all=await pubTeams();SL=getSlots().map(s=>{const i=slotInfo(s.t),L=all.filter(t=>t.slot===s.t&&t.date===i.date).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));return{...s,bc:assignBoards(L,s).cnt}})}SLc=SL;
   $('#spk').innerHTML=SL.length?SL.map(x=>{const i=slotInfo(x.t),n=API?x.n:all.filter(t=>t.slot===x.t&&t.date===i.date).length,cap=x.max*x.boards,full=n>=cap,off=(API?x.past:i.past)||full;if(off&&slot===x.t)slot='';
    return`<button type="button" class="sp1${off?' off':''}${slot===x.t?' on':''}" data-s="${x.t}"${off?' disabled':''}><b>${x.t}</b><small>${i.past?'Đã qua giờ':full?'Đã đủ đội':`Còn ${cap-n} slot`}</small></button>`}).join(''):'<p class="mut">BTC chưa mở khung giờ nào.</p>';
-  $('#sct').textContent=slot?'Khung '+slot:'Chưa chọn'};
- await drawSlots();$('#spk').onclick=e=>{const b=e.target.closest('[data-s]');if(!b||b.disabled)return;slot=b.dataset.s;$('#e0').textContent='';drawSlots()};
+  $('#sct').textContent=slot?'Khung '+slot:'Chưa chọn';drawBoards()};
+ await drawSlots();$('#spk').onclick=e=>{const b=e.target.closest('[data-s]');if(!b||b.disabled)return;slot=b.dataset.s;board='';$('#e0').textContent='';$('#e7').textContent='';drawSlots()};$('#bpk').onclick=e=>{const b=e.target.closest('[data-b]');if(!b||b.disabled)return;board=b.dataset.b;$('#e7').textContent='';drawBoards()};
  const ml=$('#ml'),rows=()=>[...ml.querySelectorAll('.mr')];
  const renum=()=>{const R=rows();R.forEach((r,i)=>{r.querySelector('.mn').textContent=i+1;r.querySelector('.mx').hidden=i<MIN_P});$('#mct').textContent=R.length+' / '+MAX_P+' người';const b=$('#madd');b.disabled=R.length>=MAX_P;b.innerHTML=R.length>=MAX_P?`Đã đủ ${MAX_P} người`:`${IC.plus}Thêm thành viên <small>(${R.length+1}/${MAX_P})</small>`};
  const add=(focus)=>{if(rows().length>=MAX_P)return;const r=div(`<div class="mr"><span class="mn"></span><input class="mnm" maxlength="24" placeholder="Tên in-game" autocomplete="off"><input class="mid" maxlength="15" inputmode="numeric" placeholder="ID game" autocomplete="off"><button type="button" class="mx" aria-label="Xoá thành viên">${IC.x}</button></div>`).firstChild;
@@ -1096,7 +1108,7 @@ async function regPage(key){let logo='',slot='';
  const cc=()=>$('#rc').value.trim().replace(/\s+/g,''),er=(i,m)=>{$('#e'+i).textContent=m||'';const el=[$('#dz'),$('#rn'),$('#rc'),null,$('#rz'),$('#ri')][i-1];el&&el.classList.toggle('bad',!!m)};
  $('#rl').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!f.type.startsWith('image/')){er(1,'File phải là hình ảnh');return}try{logo=await shrink(f,96);$('#pi').src=logo;$('#fn').textContent=f.name;er(1)}catch(_){er(1,'Không đọc được ảnh này')}};
  $('#rs').onclick=async()=>{const n=$('#rn').value.trim().replace(/\s+/g,' '),c=cc();let bad=0;await drawSlots();
-  if(!slot){$('#e0').textContent='Vui lòng chọn khung giờ còn slot';bad=1}
+  if(!slot){$('#e0').textContent='Vui lòng chọn khung giờ còn slot';bad=1}else if(!board){$('#e7').textContent='Vui lòng chọn bảng';bad=1}
   if(!logo){er(1,'Vui lòng tải logo Team');bad=1}else er(1);
   if(n.length<2){er(2,'Tên Team cần ít nhất 2 ký tự');bad=1}else er(2);
   if(!/^[A-Za-z0-9._-]{2,16}$/.test(c)){er(3,'Code Name 2–16 ký tự: chữ, số, . _ -');bad=1}else er(3);
@@ -1111,10 +1123,12 @@ async function regPage(key){let logo='',slot='';
   if(M.length<MIN_P)mErr=mErr||`Đội hình cần ít nhất ${MIN_P} người`;
   $('#e4').textContent=mErr;if(mErr)bad=1;if(bad)return;
   if(same.some(x=>String(x.code).toLowerCase()===c.toLowerCase())){er(3,'Code Name này đã có trong khung '+slot);return}
-  let pos,bd;const btn=$('#rs');btn.disabled=true;
-  if(API){try{const r=await DB.api('POST','reg/'+encodeURIComponent(key),{slot,name:n,code:c,logo,members:M,captainZalo:cz,captainId:ci});pos=r.pos;bd=r.board}catch(e){btn.disabled=false;const f=e.field;if(f==='slot'){$('#e0').textContent=e.message;await drawSlots()}else if(f==='logo')er(1,e.message);else if(f==='name')er(2,e.message);else if(f==='code')er(3,e.message);else if(f==='captainZalo')er(5,e.message);else if(f==='captainId')er(6,e.message);else $('#e4').textContent=e.message;return}}
-  else{await DB.create('teams',{name:n,code:c,logo,members:M,captainZalo:cz,captainId:ci,slot,date,status:'PENDING',ver:1,sync:'NONE',onBot:false});const S1=getSlots().find(x=>x.t===slot)||{max:15};pos=(await slotTeams(slot,date)).length;bd=Math.ceil(pos/S1.max)}
-  $('#fw').innerHTML=`<div class="okb">${IC.ok}<h3>Đăng ký thành công</h3><p class="mut">Team <b style="color:var(--tx)">${esc(n)}</b> đã lên bảng<br><b class="okp">Khung ${slot} · Bảng ${'ABCDEFGHIJ'[bd-1]} · Số ${pad(pos)}</b></p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px"><a class="btn" href="#/lich" id="see">${IC.clock}Xem trên lịch thi đấu</a><button class="btn gh" id="again">Đăng ký Team khác</button></div></div>`;
+  const S1=getSlots().find(x=>x.t===slot)||{max:15,names:[board]},bi0=Math.max(0,S1.names.indexOf(board));let cnt0=[];
+  if(!API){cnt0=assignBoards(same,S1).cnt;if(cnt0[bi0]>=S1.max){$('#e7').textContent=board+' đã đủ '+S1.max+' đội, vui lòng chọn bảng khác';await drawSlots();return}}
+  let pos,bn=board;const btn=$('#rs');btn.disabled=true;
+  if(API){try{const r=await DB.api('POST','reg/'+encodeURIComponent(key),{slot,board,name:n,code:c,logo,members:M,captainZalo:cz,captainId:ci});pos=r.pos;bn=r.boardName||board}catch(e){btn.disabled=false;const f=e.field;if(f==='slot'){$('#e0').textContent=e.message;await drawSlots()}else if(f==='board'){$('#e7').textContent=e.message;await drawSlots()}else if(f==='logo')er(1,e.message);else if(f==='name')er(2,e.message);else if(f==='code')er(3,e.message);else if(f==='captainZalo')er(5,e.message);else if(f==='captainId')er(6,e.message);else $('#e4').textContent=e.message;return}}
+  else{await DB.create('teams',{name:n,code:c,logo,members:M,captainZalo:cz,captainId:ci,board,slot,date,status:'PENDING',ver:1,sync:'NONE',onBot:false});pos=cnt0[bi0]+1}
+  $('#fw').innerHTML=`<div class="okb">${IC.ok}<h3>Đăng ký thành công</h3><p class="mut">Team <b style="color:var(--tx)">${esc(n)}</b> đã lên bảng<br><b class="okp">Khung ${slot} · ${esc(bn)} · Số ${pad(pos)}</b></p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px"><a class="btn" href="#/lich" id="see">${IC.clock}Xem trên lịch thi đấu</a><button class="btn gh" id="again">Đăng ký Team khác</button></div></div>`;
   $('#see').onclick=()=>{window._slot=slot;try{sessionStorage.setItem('ym_slot',slot)}catch(e){}};$('#again').onclick=()=>regPage(key)}}
 /* --- TRANG THAM GIA / ĐĂNG KÝ NGAY (#/tham-gia): bố cục theo video mẫu, nội dung lấy từ Admin > Trang Tham gia.
    Phần nào chưa có dữ liệu thì TỰ ẨN, không hiện thông tin giả. Ảnh khoảnh khắc (nếu có) dùng làm nền cho phần đầu, thẻ box và các bước. --- */
